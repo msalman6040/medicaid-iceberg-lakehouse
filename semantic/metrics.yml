@@ -1,0 +1,52 @@
+# Semantic layer: one governed definition per metric, reusable by every consumer.
+# lakehouse/semantic.py compiles requests against these definitions to Spark SQL and
+# transpiles them (sqlglot) for Athena/Trino and Redshift.
+
+models:
+  visits:
+    table: lake.silver.visits
+    description: One current row per scheduled home care visit (EVV).
+    dimensions:
+      service_month: Calendar month of the visit (yyyy-MM)
+      service_date: Date of the visit
+      payer_id: Medicaid payer / plan
+      caregiver_id: Home health aide
+      member_id: Medicaid member
+      service_code: HCPCS service code
+      evv_exception: Why a visit failed EVV (null when compliant)
+    measures:
+      visits: {agg: count, description: Scheduled visits}
+      compliant_visits: {agg: sum, expr: "CASE WHEN is_evv_compliant THEN 1 ELSE 0 END"}
+      late_arrivals: {agg: sum, expr: "CASE WHEN evv_exception = 'late_arrival' THEN 1 ELSE 0 END"}
+      manual_entries: {agg: sum, expr: "CASE WHEN evv_exception = 'manual_entry' THEN 1 ELSE 0 END"}
+      missed_visits: {agg: sum, expr: "CASE WHEN evv_exception = 'missed_visit' THEN 1 ELSE 0 END"}
+      billable_units: {agg: sum, expr: billable_units}
+      worked_minutes: {agg: sum, expr: worked_minutes}
+
+metrics:
+  visits:
+    type: simple
+    measure: visits
+    description: Number of scheduled visits.
+  evv_compliance_rate:
+    type: ratio
+    numerator: compliant_visits
+    denominator: visits
+    description: Share of visits with a GPS/telephony clock-in and clock-out, on time, not missed.
+  late_arrival_rate:
+    type: ratio
+    numerator: late_arrivals
+    denominator: visits
+    description: Share of visits where the aide clocked in more than 15 minutes late.
+  manual_entry_rate:
+    type: ratio
+    numerator: manual_entries
+    denominator: visits
+  missed_visit_rate:
+    type: ratio
+    numerator: missed_visits
+    denominator: visits
+  billable_hours:
+    type: expression
+    expr: "{billable_units} * 0.25"
+    description: Billable hours (15-minute units / 4).

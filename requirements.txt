@@ -1,0 +1,4 @@
+pyspark==3.5.3
+pyyaml>=6
+sqlglot>=25
+pytest>=8

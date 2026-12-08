@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  spark-iceberg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Cache Iceberg jars (Ivy)
+        uses: actions/cache@v4
+        with:
+          path: ~/.ivy2
+          key: ivy-iceberg-1.6.1-spark-3.5
+      - run: pip install -r requirements.txt
+      - name: Tests (generator, semantic layer, Spark + Iceberg pipeline)
+        run: pytest -q -ra
+      - name: End-to-end run with maintenance
+        run: python -m lakehouse.pipeline --generate --maintenance
+      - name: Airflow DAGs compile
+        run: python -m py_compile dags/*.py
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra init -backend=false
+      - run: terraform -chdir=infra validate
